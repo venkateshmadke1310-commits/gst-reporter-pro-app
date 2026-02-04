@@ -79,22 +79,45 @@ export function generatePDF(
     margin: { left: 14, right: 14 }
   });
   
-  // Summary section
+  // Summary section - Each total in a separate row
   const finalY = (doc as jsPDF & { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY || 150;
   
-  doc.setFillColor(15, 23, 42);
-  doc.rect(14, finalY + 10, pageWidth - 28, 50, 'F');
+  // Summary table with separate rows for each total
+  autoTable(doc, {
+    body: [
+      ['Total Amount', `₹${totals.totalAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`],
+      ['Total GST', `₹${totals.totalGST.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`],
+      ['Grand Total', `₹${totals.grandTotal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`]
+    ],
+    startY: finalY + 15,
+    theme: 'plain',
+    styles: {
+      fontSize: 12,
+      cellPadding: 8
+    },
+    columnStyles: {
+      0: { 
+        fontStyle: 'bold',
+        fillColor: [30, 41, 59],
+        textColor: [148, 163, 184],
+        cellWidth: 80
+      },
+      1: { 
+        halign: 'right',
+        fontStyle: 'bold',
+        fillColor: [30, 41, 59],
+        textColor: [255, 255, 255],
+        cellWidth: pageWidth - 108
+      }
+    },
+    margin: { left: 14, right: 14 },
+    tableLineColor: [51, 65, 85],
+    tableLineWidth: 0.5
+  });
   
-  doc.setTextColor(255, 255, 255);
-  doc.setFontSize(14);
-  doc.setFont('helvetica', 'bold');
-  doc.text('Summary', 20, finalY + 25);
-  
-  doc.setFontSize(12);
-  doc.setFont('helvetica', 'normal');
-  doc.text(`Total Amount: ₹${totals.totalAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`, 20, finalY + 38);
-  doc.text(`Total GST: ₹${totals.totalGST.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`, 80, finalY + 38);
-  doc.text(`Grand Total: ₹${totals.grandTotal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`, 140, finalY + 38);
+  // Get the final Y position after summary table
+  const _summaryFinalY = (doc as jsPDF & { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY || finalY + 60;
+  void _summaryFinalY; // Suppress unused variable warning
   
   // Footer
   doc.setTextColor(128, 128, 128);
