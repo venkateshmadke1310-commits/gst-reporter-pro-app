@@ -1,9 +1,16 @@
-import * as XLSX from 'xlsx'; 
+import * as XLSX from 'xlsx';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { DataRow } from '@/types';
 import { format } from 'date-fns';
-
+// Helper function to format currency properly
+function formatIndianCurrency(amount: number): string {
+  const formatted = amount.toLocaleString('en-IN', { 
+    minimumFractionDigits: 2, 
+    maximumFractionDigits: 2 
+  });
+  return formatted;
+}
 export function exportToExcel(data: DataRow[], fileName: string): void {
   const worksheet = XLSX.utils.json_to_sheet(data);
   const workbook = XLSX.utils.book_new();
@@ -17,7 +24,6 @@ export function exportToExcel(data: DataRow[], fileName: string): void {
   
   XLSX.writeFile(workbook, `${fileName}_GST_Report.xlsx`);
 }
-
 export function generatePDF(
   data: DataRow[], 
   totals: { totalAmount: number; totalGST: number; grandTotal: number },
@@ -26,35 +32,39 @@ export function generatePDF(
 ): void {
   const doc = new jsPDF();
   const pageWidth = doc.internal.pageSize.getWidth();
+  const margin = 14;
+  const contentWidth = pageWidth - (margin * 2);
   
-  // Header
+  // Header background
   doc.setFillColor(15, 23, 42);
   doc.rect(0, 0, pageWidth, 40, 'F');
   
+  // Header text
   doc.setTextColor(255, 255, 255);
   doc.setFontSize(24);
   doc.setFont('helvetica', 'bold');
   doc.text('GST Report', pageWidth / 2, 20, { align: 'center' });
   
-  doc.setFontSize(12);
+  doc.setFontSize(11);
   doc.setFont('helvetica', 'normal');
-  doc.text(`Generated: ${format(new Date(), 'dd MMM yyyy, HH:mm')}`, pageWidth / 2, 32, { align: 'center' });
+  doc.text('Generated: ' + format(new Date(), 'dd MMM yyyy, HH:mm'), pageWidth / 2, 32, { align: 'center' });
   
-  // Reset text color
-  doc.setTextColor(0, 0, 0);
+  // Reset text color for body
+  doc.setTextColor(51, 51, 51);
   
-  // GST Rate Info
-  doc.setFontSize(14);
+  // File info section
+  doc.setFontSize(11);
   doc.setFont('helvetica', 'bold');
-  doc.text(`GST Rate Applied: ${gstRate}%`, 14, 55);
-  doc.text(`Source File: ${fileName}`, 14, 65);
+  doc.text('GST Rate Applied: ' + gstRate + '%', margin, 52);
+  doc.setFont('helvetica', 'normal');
+  doc.text('Source File: ' + fileName, margin, 60);
   
   // Data table
   const tableColumns = Object.keys(data[0] || {});
   const tableData = data.map(row => tableColumns.map(col => {
     const value = row[col];
     if (typeof value === 'number') {
-      return value.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      return formatIndianCurrency(value);
     }
     return String(value);
   }));
@@ -62,67 +72,86 @@ export function generatePDF(
   autoTable(doc, {
     head: [tableColumns],
     body: tableData,
-    startY: 75,
+    startY: 68,
     theme: 'striped',
     headStyles: {
       fillColor: [34, 197, 94],
       textColor: [255, 255, 255],
       fontStyle: 'bold',
-      fontSize: 10
+      fontSize: 10,
+      cellPadding: 4
     },
     bodyStyles: {
-      fontSize: 9
+      fontSize: 9,
+      cellPadding: 3
     },
     alternateRowStyles: {
-      fillColor: [240, 240, 240]
+      fillColor: [245, 245, 245]
     },
-    margin: { left: 14, right: 14 }
+    margin: { left: margin, right: margin }
   });
   
-  // Summary section - Each total in a separate row
-  const finalY = (doc as jsPDF & { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY || 150;
+  // Get position after data table
+  const tableEndY = (doc as jsPDF & { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY || 150;
   
-  // Summary table with separate rows for each total
-  autoTable(doc, {
-    body: [
-      ['Total Amount', `₹${totals.totalAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`],
-      ['Total GST', `₹${totals.totalGST.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`],
-      ['Grand Total', `₹${totals.grandTotal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`]
-    ],
-    startY: finalY + 15,
-    theme: 'plain',
-    styles: {
-      fontSize: 12,
-      cellPadding: 8
-    },
-    columnStyles: {
-      0: { 
-        fontStyle: 'bold',
-        fillColor: [30, 41, 59],
-        textColor: [148, 163, 184],
-        cellWidth: 80
-      },
-      1: { 
-        halign: 'right',
-        fontStyle: 'bold',
-        fillColor: [30, 41, 59],
-        textColor: [255, 255, 255],
-        cellWidth: pageWidth - 108
-      }
-    },
-    margin: { left: 14, right: 14 },
-    tableLineColor: [51, 65, 85],
-    tableLineWidth: 0.5
-  });
+  // Summary Section
+  const summaryStartY = tableEndY + 15;
+  const summaryBoxHeight = 85;
   
-  // Get the final Y position after summary table
-  const _summaryFinalY = (doc as jsPDF & { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY || finalY + 60;
-  void _summaryFinalY; // Suppress unused variable warning
+  // Summary card background
+  doc.setFillColor(30, 41, 59);
+  doc.roundedRect(margin, summaryStartY, contentWidth, summaryBoxHeight, 3, 3, 'F');
+  
+  // Summary heading
+  doc.setTextColor(255, 255, 255);
+  doc.setFontSize(14);
+  doc.setFont('helvetica', 'bold');
+  doc.text('Summary', margin + 12, summaryStartY + 18);
+  
+  // Divider line
+  doc.setDrawColor(71, 85, 105);
+  doc.setLineWidth(0.5);
+  doc.line(margin + 12, summaryStartY + 24, margin + contentWidth - 12, summaryStartY + 24);
+  
+  // Summary rows
+  const rowHeight = 16;
+  const labelX = margin + 12;
+  const valueX = margin + contentWidth - 12;
+  let currentY = summaryStartY + 40;
+  
+  // Row 1: Subtotal (Before GST)
+  doc.setFontSize(11);
+  doc.setFont('helvetica', 'normal');
+  doc.setTextColor(148, 163, 184);
+  doc.text('Subtotal (Before GST):', labelX, currentY);
+  doc.setTextColor(255, 255, 255);
+  doc.setFont('helvetica', 'bold');
+  doc.text('\u20B9' + formatIndianCurrency(totals.totalAmount), valueX, currentY, { align: 'right' });
+  
+  // Row 2: Total GST
+  currentY += rowHeight;
+  doc.setFont('helvetica', 'normal');
+  doc.setTextColor(148, 163, 184);
+  doc.text('Total GST:', labelX, currentY);
+  doc.setTextColor(34, 197, 94);
+  doc.setFont('helvetica', 'bold');
+  doc.text('\u20B9' + formatIndianCurrency(totals.totalGST), valueX, currentY, { align: 'right' });
+  
+  // Row 3: Grand Total
+  currentY += rowHeight;
+  doc.setFont('helvetica', 'normal');
+  doc.setTextColor(148, 163, 184);
+  doc.text('Grand Total (Incl. GST):', labelX, currentY);
+  doc.setTextColor(255, 255, 255);
+  doc.setFontSize(13);
+  doc.setFont('helvetica', 'bold');
+  doc.text('\u20B9' + formatIndianCurrency(totals.grandTotal), valueX, currentY, { align: 'right' });
   
   // Footer
   doc.setTextColor(128, 128, 128);
-  doc.setFontSize(10);
+  doc.setFontSize(9);
+  doc.setFont('helvetica', 'normal');
   doc.text('Generated by GST Reporter Pro', pageWidth / 2, doc.internal.pageSize.getHeight() - 10, { align: 'center' });
   
-  doc.save(`${fileName}_GST_Report.pdf`);
+  doc.save(fileName + '_GST_Report.pdf');
 }
